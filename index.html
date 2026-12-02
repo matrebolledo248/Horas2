@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mis horas</title>
+<style>
+:root{--bg:#f1f3f2;--card:#fff;--tx:#15201c;--mut:#667570;--acc:#e8590c;--acct:#fff;--line:#dde3e0;--est:#a0540f;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#12161a;--card:#1b2127;--tx:#eef2f0;--mut:#93a09b;--acc:#ff8a4c;--acct:#1a0c02;--line:#2b343b;--est:#e8a24a;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#12161a;--card:#1b2127;--tx:#eef2f0;--mut:#93a09b;--acc:#ff8a4c;--acct:#1a0c02;--line:#2b343b;--est:#e8a24a;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-variant-numeric:tabular-nums}
+.wrap{max-width:520px;margin:0 auto;padding:16px}
+.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+h1{font-size:20px;margin:0;font-weight:700}
+.mut{color:var(--mut);font-size:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:12px}
+.big{font-size:56px;font-weight:700;letter-spacing:-1px;line-height:1.1;margin:4px 0}
+.btns{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+button{font:inherit;border:1px solid var(--line);background:var(--card);color:var(--tx);border-radius:10px;padding:14px 10px;font-weight:600}
+button.p{background:var(--acc);color:var(--acct);border-color:var(--acc)}
+button:disabled{opacity:.35}
+button.g{padding:8px 12px;font-weight:500}
+button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.tiles{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:12px}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px}
+.tile b{display:block;font-size:18px}
+.nav{display:flex;justify-content:space-between;align-items:center;margin:16px 0 6px}
+.nav strong{text-transform:capitalize}
+.head,.row{display:grid;grid-template-columns:62px 1fr 64px 72px;gap:6px;align-items:center;padding:10px 4px;border-bottom:1px solid var(--line)}
+.head{color:var(--mut);font-size:12px;padding-top:0}
+.row{font-size:15px}.row .h{text-align:right;font-weight:600}.row .a{text-align:right;color:var(--mut)}
+.head span:nth-child(n+3){text-align:right}
+.d{text-transform:capitalize}
+.e{color:var(--est);font-style:italic}
+.empty{padding:20px 0;text-align:center}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:flex-end;justify-content:center;z-index:5}
+.modal[hidden]{display:none}
+.sheet{background:var(--card);width:100%;max-width:520px;border-radius:16px 16px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom,0px))}
+.sheet label{display:block;margin:10px 0 4px;font-size:14px;color:var(--mut)}
+.sheet input[type=time],.sheet input[type=date]{width:100%;font:inherit;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--tx)}
+.chk{display:flex!important;gap:8px;align-items:center;color:var(--tx)!important;font-size:16px!important}
+.acts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px}
+</style></head><body>
+<div class="wrap">
+ <div class="top"><h1>Mis horas</h1><button class="g" onclick="openCfg()">Horario normal</button></div>
+ <div class="card" id="hoy"></div>
+ <div class="tiles" id="tiles"></div>
+ <div class="nav"><button class="g" onclick="shift(-1)" aria-label="Mes anterior">‹</button><strong id="mes"></strong><button class="g" onclick="shift(1)" aria-label="Mes siguiente">›</button></div>
+ <div class="head"><span>Día</span><span>Entrada – salida</span><span>Horas</span><span>Acumulado</span></div>
+ <div id="rows"></div>
+ <p class="mut" id="nota">Las horas en cursiva naranja son estimadas con tu horario normal. Toca un día para corregirlo.</p>
+ <button class="g" onclick="copiar()" id="cp">Copiar resumen del mes</button>
+</div>
+<div class="modal" id="m" hidden onclick="if(event.target===this)closeM()"><div class="sheet" id="sheet"></div></div>
+<script>
+const K='horas_v1',$=id=>document.getElementById(id);
+let S={cfg:{in:'08:00',out:'16:00'},days:{}};
+try{const r=JSON.parse(localStorage.getItem(K));if(r&&r.cfg)S=r}catch(e){}
+const save=()=>{try{localStorage.setItem(K,JSON.stringify(S))}catch(e){}};
+const pad=n=>String(n).padStart(2,'0');
+const iso=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const hm=d=>pad(d.getHours())+':'+pad(d.getMinutes());
+const mn=t=>{const p=t.split(':');return +p[0]*60+ +p[1]};
+const fm=m=>Math.floor(m/60)+':'+pad(m%60)+' h';
+if(!S.start){S.start=iso(new Date());save()}
+const FER={'2026-01-01':'Año Nuevo','2026-04-03':'Viernes Santo','2026-04-04':'Sábado Santo','2026-05-01':'Día del Trabajo','2026-05-21':'Glorias Navales','2026-06-21':'Pueblos Indígenas','2026-06-29':'San Pedro y San Pablo','2026-07-16':'Virgen del Carmen','2026-08-15':'Asunción de la Virgen','2026-09-18':'Fiestas Patrias','2026-09-19':'Glorias del Ejército','2026-10-12':'Encuentro de Dos Mundos','2026-10-31':'Iglesias Evangélicas','2026-11-01':'Todos los Santos','2026-12-08':'Inmaculada Concepción','2026-12-25':'Navidad','2027-01-01':'Año Nuevo','2027-03-26':'Viernes Santo','2027-03-27':'Sábado Santo','2027-05-01':'Día del Trabajo','2027-05-21':'Glorias Navales','2027-06-21':'Pueblos Indígenas','2027-06-28':'San Pedro y San Pablo','2027-07-16':'Virgen del Carmen','2027-08-15':'Asunción de la Virgen','2027-09-17':'Feriado adicional Fiestas Patrias','2027-09-18':'Fiestas Patrias','2027-09-19':'Glorias del Ejército','2027-10-11':'Encuentro de Dos Mundos','2027-10-31':'Iglesias Evangélicas','2027-11-01':'Todos los Santos','2027-12-08':'Inmaculada Concepción','2027-12-25':'Navidad'};
+let view=new Date();view.setDate(1);let editKey=null;
+
+function info(date){
+  const k=iso(date),n=new Date(),tk=iso(n),d=S.days[k]||{};
+  if(k>tk)return{future:true,m:0};
+  if(k<S.start)return{rest:true,m:0};
+  if(d.off)return{off:true,m:0};
+  const wd=date.getDay(),lab=wd>0&&wd<6;
+  if(FER[k]&&lab&&!d.in&&!d.out)return{fer:FER[k],m:0};
+  if(!lab&&!d.in&&!d.out)return{rest:true,m:0};
+  const nowM=n.getHours()*60+n.getMinutes(),closed=k<tk||nowM>=mn(S.cfg.out);
+  let i=d.in,o=d.out,ei=0,eo=0,live=0;
+  if(!i){if(closed){i=S.cfg.in;ei=1}else return{wait:1,m:0}}
+  if(!o){if(closed){o=S.cfg.out;eo=1}else{o=hm(n);live=1}}
+  return{i,o,ei,eo,live,m:Math.max(0,mn(o)-mn(i))};
+}
+function mark(t){const k=iso(new Date());S.days[k]=S.days[k]||{};S.days[k][t]=hm(new Date());save();render()}
+function render(){
+  const n=new Date(),tk=iso(n),td=S.days[tk]||{},ti=info(n);
+  $('hoy').innerHTML=`<div class="mut">${n.toLocaleDateString('es',{weekday:'long',day:'numeric',month:'long'})}</div>
+  <div class="big">${ti.wait||ti.rest||ti.off||ti.fer?'0:00 h':fm(ti.m)}</div>${ti.fer?'<div class="mut">Hoy es feriado: '+ti.fer+'. Marca entrada si trabajas.</div>':''}
+  <div class="mut">${td.in?'Entrada '+td.in:'Sin entrada marcada'} · ${td.out?'Salida '+td.out:'Sin salida marcada'}</div>
+  <div class="btns"><button class="p" ${td.in?'disabled':''} onclick="mark('in')">Marcar entrada</button><button class="p" ${td.out?'disabled':''} onclick="mark('out')">Marcar salida</button></div>`;
+  let w=0;const mo=new Date(n);mo.setDate(n.getDate()-((n.getDay()+6)%7));
+  for(let d=new Date(mo);iso(d)<=tk;d.setDate(d.getDate()+1))w+=info(d).m;
+  const y=view.getFullYear(),m0=view.getMonth(),last=new Date(y,m0+1,0).getDate();
+  let acc=0,rows='';
+  for(let day=1;day<=last;day++){
+    const d=new Date(y,m0,day),x=info(d);if(x.future)break;
+    acc+=x.m;if(x.rest)continue;
+    const mid=x.off?'Día libre':x.fer?'Feriado: '+x.fer:x.wait?'Pendiente':`<span class="${x.ei?'e':''}">${x.i}</span> – <span class="${x.eo?'e':''}">${x.live?'ahora':x.o}</span>`;
+    rows+=`<div class="row" onclick="edit('${iso(d)}')"><div class="d">${d.toLocaleDateString('es',{weekday:'short',day:'numeric'})}</div><div>${mid}</div><div class="h">${x.off||x.wait||x.fer?'':fm(x.m)}</div><div class="a">${fm(acc)}</div></div>`;
+  }
+  $('rows').innerHTML=rows||'<div class="empty mut">Sin días registrados este mes.</div>';
+  $('mes').textContent=view.toLocaleDateString('es',{month:'long',year:'numeric'});
+  $('tiles').innerHTML=`<div class="tile"><span class="mut">Hoy</span><b>${fm(ti.m)}</b></div><div class="tile"><span class="mut">Semana</span><b>${fm(w)}</b></div><div class="tile"><span class="mut">Mes</span><b>${fm(acc)}</b></div>`;
+}
+function shift(s){view.setMonth(view.getMonth()+s);render()}
+function openM(h){$('sheet').innerHTML=h;$('m').hidden=false}
+function closeM(){$('m').hidden=true}
+function edit(k){
+  editKey=k;const d=S.days[k]||{},dt=new Date(k+'T12:00');
+  openM(`<strong>${dt.toLocaleDateString('es',{weekday:'long',day:'numeric',month:'long'})}</strong>
+  <label for="ei">Entrada</label><input type="time" id="ei" value="${d.in||''}">
+  <label for="eo">Salida</label><input type="time" id="eo" value="${d.out||''}">
+  <p class="mut">Si dejas un campo vacío se usa tu horario normal (${S.cfg.in} a ${S.cfg.out}).</p>
+  <label class="chk"><input type="checkbox" id="ef" ${d.off?'checked':''}> Día libre (no cuenta horas)</label>
+  <div class="acts"><button onclick="closeM()">Cancelar</button><button class="p" onclick="saveEdit()">Guardar</button></div>`);
+}
+function saveEdit(){
+  const o={in:$('ei').value||undefined,out:$('eo').value||undefined,off:$('ef').checked||undefined};
+  if(!o.in&&!o.out&&!o.off)delete S.days[editKey];else S.days[editKey]=o;
+  save();closeM();render();
+}
+function openCfg(){
+  openM(`<strong>Horario normal</strong><p class="mut">Se usa cuando no marcas entrada o salida.</p>
+  <label for="ci">Entrada</label><input type="time" id="ci" value="${S.cfg.in}">
+  <label for="co">Salida</label><input type="time" id="co" value="${S.cfg.out}">
+  <label for="cs">Contar horas desde</label><input type="date" id="cs" value="${S.start}">
+  <div class="acts"><button onclick="closeM()">Cancelar</button><button class="p" onclick="saveCfg()">Guardar</button></div>`);
+}
+function saveCfg(){S.cfg={in:$('ci').value||'08:00',out:$('co').value||'16:00'};S.start=$('cs').value||S.start;save();closeM();render()}
+async function copiar(){
+  const y=view.getFullYear(),m0=view.getMonth(),last=new Date(y,m0+1,0).getDate();let acc=0,t='fecha,entrada,salida,horas\n';
+  for(let day=1;day<=last;day++){const d=new Date(y,m0,day),x=info(d);if(x.future)break;acc+=x.m;if(x.rest||x.wait)continue;if(x.fer){t+=iso(d)+',feriado,,\n';continue}t+=`${iso(d)},${x.off?'libre':x.i},${x.off?'':x.o},${fm(x.m)}\n`}
+  t+=`Total,,,${fm(acc)}`;
+  try{await navigator.clipboard.writeText(t);$('cp').textContent='Copiado'}catch(e){$('cp').textContent='No se pudo copiar'}
+  setTimeout(()=>$('cp').textContent='Copiar resumen del mes',2000);
+}
+render();setInterval(render,60000);
+</script></body></html>
