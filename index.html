@@ -44,11 +44,23 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-of
 .empty{padding:20px 0;text-align:center}
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:flex-end;justify-content:center;z-index:5}
 .modal[hidden]{display:none}
-.sheet{background:var(--card);width:100%;max-width:520px;border-radius:16px 16px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom,0px))}
+.sheet{max-height:92vh;overflow-y:auto;overscroll-behavior:contain;background:var(--card);width:100%;max-width:520px;border-radius:16px 16px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom,0px))}
 .sheet label{display:block;margin:10px 0 4px;font-size:14px;color:var(--mut)}
 .sheet input[type=time],.sheet input[type=date]{width:100%;font:inherit;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--tx)}
 .chk{display:flex!important;gap:8px;align-items:center;color:var(--tx)!important;font-size:16px!important}
 .acts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px}
+.total{margin:-4px 0 12px;padding:12px}
+.trow{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.total .saldo{display:inline;font-size:28px;font-weight:700}
+.tsub{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:10px;padding-top:10px;border-top:1px solid var(--line);font-size:13px;color:var(--mut)}
+.tsub b{display:block;font-size:15px;color:var(--tx)}
+small.dias{display:block;font-size:12px;color:var(--mut);font-weight:500}
+small.tag{display:inline-block;margin-left:6px;padding:1px 6px;border-radius:6px;background:var(--line);color:var(--tx);font-size:11px;font-weight:600;font-style:normal;vertical-align:middle}
+.sel{margin-left:28px;width:calc(100% - 28px);font:inherit;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--tx)}
+.clist{margin-top:14px;border-top:1px solid var(--line)}
+.citem{display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);font-size:15px}
+.citem button{padding:6px 10px}
+.row.prev{cursor:default}
 .foot{display:flex;gap:8px;flex-wrap:wrap;margin-top:4px}
 .row .h small,.row .a small,.tile small{display:block;font-size:12px;font-weight:500;line-height:1.2}
 .pos{color:var(--pos)}.neg{color:var(--neg)}.zer{color:var(--mut)}
@@ -63,6 +75,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-of
  <div class="top"><h1>Mis horas</h1><button class="g" onclick="openCfg()">Horario normal</button></div>
  <div class="card" id="hoy"></div>
  <div class="tiles" id="tiles"></div>
+ <div class="tile total" id="total" onclick="if(!event.target.closest('button'))openComp()"></div>
  <div class="nav"><button class="g" onclick="shift(-1)" aria-label="Mes anterior">‹</button><strong id="mes"></strong><button class="g" onclick="shift(1)" aria-label="Mes siguiente">›</button></div>
  <div class="head"><span>Día</span><span>Entrada – salida</span><span>Horas<br>balance</span><span>Acumulado</span></div>
  <div id="rows"></div>
@@ -84,6 +97,12 @@ const fm=m=>Math.floor(m/60)+':'+pad(m%60)+' h';
 const fb=m=>(m>0?'+':m<0?'−':'')+fm(Math.abs(m));
 const cb=m=>m>0?'pos':m<0?'neg':'zer';
 const jor=()=>Math.max(0,mn(S.cfg.out)-mn(S.cfg.in));
+// Equivalencia en días según tu jornada normal (1 decimal).
+const dn=m=>{const j=jor()||480,v=Math.round(Math.abs(m)/j*10)/10;return v.toLocaleString('es',{maximumFractionDigits:1})+(v===1?' día':' días')};
+const fd=m=>(m>0?'+':m<0?'−':'')+dn(m);
+const dur=m=>pad(Math.floor(m/60))+':'+pad(m%60);
+// Opciones de duración cada 30 min hasta la jornada (para compensar horas).
+const optH=sel=>{let h='';for(let m=30;m<=Math.max(30,jor());m+=30)h+=`<option value="${m}" ${m===sel?'selected':''}>${fm(m)}</option>`;return h};
 // Inicio del conteo: el más temprano entre el lunes de la semana y el día 1 del mes en que se empezó a usar.
 // Se ajusta una sola vez (startFixed); después solo cambia si lo editas en "Horario normal".
 if(!S.startFixed){
@@ -99,22 +118,29 @@ function info(date){
   const k=iso(date),n=new Date(),tk=iso(n),d=S.days[k]||{};
   if(k>tk)return{future:true,m:0};
   if(k<S.start)return{rest:true,m:0};
-  if(d.off)return{off:true,comp:!!d.comp,m:0,exp:d.comp?jor():0,bal:d.comp?-jor():0};
+  if(d.off)return{off:true,comp:!!d.comp,m:0,exp:d.comp?jor():0,bal:d.comp?-jor():0,cu:d.comp?jor():0};
   const wd=date.getDay(),lab=wd>0&&wd<6;
   if(FER[k]&&lab&&!d.in&&!d.out)return{fer:FER[k],m:0,exp:0,bal:0};
   if(!lab&&!d.in&&!d.out)return{rest:true,m:0};
-  const nowM=n.getHours()*60+n.getMinutes(),closed=k<tk||nowM>=mn(S.cfg.out);
+  const nowM=n.getHours()*60+n.getMinutes(),closed=k<tk||nowM>=mn(S.cfg.out)-(+d.ch||0);
   let i=d.in,o=d.out,ei=0,eo=0,live=0;
   if(!i){if(closed){i=S.cfg.in;ei=1}else return{wait:1,m:0}}
-  if(!o){if(closed){o=S.cfg.out;eo=1}else{o=hm(n);live=1}}
+  const ch=+d.ch||0,outN=mn(S.cfg.out)-ch;
+  if(!o){if(closed){o=dur(Math.max(mn(i),outN));eo=1}else{o=hm(n);live=1}}
   const m=Math.max(0,mn(o)-mn(i)),exp=lab&&!FER[k]?jor():0;
-  return{i,o,ei,eo,live,m,exp,bal:m-exp,extra:!exp};
+  return{i,o,ei,eo,live,m,exp,bal:m-exp,extra:!exp,ch,cu:ch?Math.max(0,exp-m):0};
+}
+// Suma horas y balance desde la fecha de inicio hasta el día anterior a 'hasta' (Date).
+function previo(hasta){
+  let m=0,b=0,u=0;const d=new Date(S.start+'T12:00'),lim=iso(hasta);
+  for(;iso(d)<lim;d.setDate(d.getDate()+1)){const x=info(d);if(x.future)break;m+=x.m;if(!x.live&&!x.wait){b+=x.bal||0;u+=x.cu||0}}
+  return{m,b,u};
 }
 function mark(t){const k=iso(new Date());S.days[k]=S.days[k]||{};S.days[k][t]=hm(new Date());save();render()}
 function render(){
   const n=new Date(),tk=iso(n),td=S.days[tk]||{},ti=info(n);
   let msg='';
-  if(ti.live&&ti.exp){const f=ti.exp-ti.m,sal=mn(ti.i)+ti.exp;msg=f>0?`<div class="bal zer">Te faltan ${fm(f)} · completas a las ${pad(Math.floor(sal/60)%24)}:${pad(sal%60)}</div>`:`<div class="bal pos">Llevas ${fb(-f)} extra</div>`}
+  if(ti.live&&ti.exp){const f=ti.exp-(ti.ch||0)-ti.m,sal=mn(ti.i)+ti.exp-(ti.ch||0);msg=f>0?`<div class="bal zer">Te faltan ${fm(f)} · completas a las ${pad(Math.floor(sal/60)%24)}:${pad(sal%60)}</div>`:`<div class="bal pos">Llevas ${fb(-f)} extra</div>`}
   else if(ti.live)msg=`<div class="bal pos">Día no hábil: todo cuenta como extra</div>`;
   else if(ti.bal!=null&&!ti.wait&&(ti.m||ti.exp))msg=`<div class="bal ${cb(ti.bal)}">Balance de hoy: ${fb(ti.bal)}</div>`;
   $('hoy').innerHTML=`<div class="mut">${n.toLocaleDateString('es',{weekday:'long',day:'numeric',month:'long'})}</div>
@@ -125,25 +151,33 @@ function render(){
   let w=0,wb=0;const mo=new Date(n);mo.setDate(n.getDate()-((n.getDay()+6)%7));
   for(let d=new Date(mo);iso(d)<=tk;d.setDate(d.getDate()+1)){const x=info(d);w+=x.m;if(!x.live&&!x.wait)wb+=x.bal||0}
   const y=view.getFullYear(),m0=view.getMonth(),last=new Date(y,m0+1,0).getDate();
-  let acc=0,ab=0,rows='';
+  const pv=previo(new Date(y,m0,1,12));
+  let acc=pv.m,ab=pv.b,macc=0,mab=0,rows='';
+  if(pv.m||pv.b)rows+=`<div class="row prev"><div class="d mut">Antes</div><div class="mut">Saldo de meses anteriores</div><div class="h"></div><div class="a">${fm(pv.m)}<small class="${cb(pv.b)}">${fb(pv.b)}</small></div></div>`;
   for(let day=1;day<=last;day++){
     const d=new Date(y,m0,day),x=info(d),k=iso(d);if(x.future)break;
-    acc+=x.m;if(!x.live&&!x.wait)ab+=x.bal||0;if(x.rest)continue;
-    const mid=x.off?(x.comp?'Libre compensado':'Día libre'):x.fer?'Feriado: '+x.fer:x.wait?'Pendiente':
-      `<span class="t ${x.ei?'e':''}" data-k="${k}" data-f="in" data-v="${x.i}">${x.i}</span> – <span class="t ${x.eo?'e':''}" data-k="${k}" data-f="out" data-v="${x.live?hm(n):x.o}">${x.live?'ahora':x.o}</span>`;
+    acc+=x.m;macc+=x.m;if(!x.live&&!x.wait){ab+=x.bal||0;mab+=x.bal||0}if(x.rest)continue;
+    const mid=x.off?(x.comp?'Libre compensado<small class="tag">Compensa '+fm(x.cu)+'</small>':'Día libre'):x.fer?'Feriado: '+x.fer:x.wait?'Pendiente':
+      `<span class="t ${x.ei?'e':''}" data-k="${k}" data-f="in" data-v="${x.i}">${x.i}</span> – <span class="t ${x.eo?'e':''}" data-k="${k}" data-f="out" data-v="${x.live?hm(n):x.o}">${x.live?'ahora':x.o}</span>${x.ch?`<small class="tag">Compensa ${fm(x.ch)}</small>`:''}`;
     const hb=x.wait||x.fer?'':x.live?`<small class="zer">en curso</small>`:`<small class="${cb(x.bal)}">${x.extra&&x.m?'extra ':''}${fb(x.bal)}</small>`;
     rows+=`<div class="row" data-day="${k}"><div class="d">${d.toLocaleDateString('es',{weekday:'short',day:'numeric'})}</div><div>${mid}</div><div class="h">${x.off&&!x.comp||x.wait||x.fer?'':x.off?'':fm(x.m)}${hb}</div><div class="a">${fm(acc)}<small class="${cb(ab)}">${fb(ab)}</small></div></div>`;
   }
   $('rows').innerHTML=rows||'<div class="empty mut">Sin días registrados este mes.</div>';
   const ml=view.toLocaleDateString('es',{month:'long',year:'numeric'});$('mes').textContent=ml.charAt(0).toUpperCase()+ml.slice(1);
   const tb=ti.live||ti.wait||ti.bal==null?'':`<small class="${cb(ti.bal)}">${fb(ti.bal)}</small>`;
-  $('tiles').innerHTML=`<div class="tile"><span class="mut">Hoy</span><b>${fm(ti.m)}</b>${tb}</div><div class="tile"><span class="mut">Semana</span><b>${fm(w)}</b><small class="${cb(wb)}">${fb(wb)}</small></div><div class="tile"><span class="mut">Mes</span><b>${fm(acc)}</b><small class="${cb(ab)}">${fb(ab)}</small></div>`;
+  $('tiles').innerHTML=`<div class="tile"><span class="mut">Hoy</span><b>${fm(ti.m)}</b>${tb}</div><div class="tile"><span class="mut">Semana</span><b>${fm(w)}</b><small class="${cb(wb)}">${fb(wb)}</small><small class="dias">${fd(wb)}</small></div><div class="tile"><span class="mut">Mes</span><b>${fm(macc)}</b><small class="${cb(mab)}">${fb(mab)}</small><small class="dias">${fd(mab)}</small></div>`;
+  const tot=previo(new Date(n.getFullYear(),n.getMonth(),n.getDate()+1,12)),st=new Date(S.start+'T12:00');
+  const gan=tot.b+tot.u,prox=Object.keys(S.days).filter(k=>k>tk&&(S.days[k].comp||S.days[k].ch)).length;
+  $('total').innerHTML=`<div class="trow"><span class="mut">Saldo disponible</span><span class="mut">desde ${st.toLocaleDateString('es',{day:'numeric',month:'short',year:'numeric'})}</span></div>
+   <div class="trow"><b class="saldo ${cb(tot.b)}">${fb(tot.b)}</b><button class="g" onclick="openComp()">Compensar</button></div>
+   <small class="dias">${fd(tot.b)}</small>
+   <div class="tsub"><span>Ganado <b>${fb(gan)}</b><small>${fd(gan)}</small></span><span>Compensado <b>${fm(tot.u)}</b><small>${dn(tot.u)}${prox?' · '+prox+' programada'+(prox>1?'s':''):''}</small></span><span>Trabajado <b>${fm(tot.m)}</b></span></div>`;
 }
 function shift(s){view.setMonth(view.getMonth()+s);render()}
 function openM(h){$('sheet').innerHTML=h;$('m').dataset.t=Date.now();$('m').hidden=false}
 function closeM(){$('m').hidden=true}
 function edit(k){
-  editKey=k;const d=S.days[k]||{},dt=new Date(k+'T12:00'),t=d.off?(d.comp?'comp':'off'):'';
+  editKey=k;const d=S.days[k]||{},dt=new Date(k+'T12:00'),t=d.off?(d.comp?'comp':'off'):d.ch?'ch':'';
   openM(`<strong>${dt.toLocaleDateString('es',{weekday:'long',day:'numeric',month:'long'})}</strong>
   <label for="ei">Entrada</label><input type="time" id="ei" value="${d.in||''}">
   <label for="eo">Salida</label><input type="time" id="eo" value="${d.out||''}">
@@ -151,15 +185,19 @@ function edit(k){
   <div class="opts">
    <label><input type="radio" name="ty" value="" ${t===''?'checked':''}> Día trabajado</label>
    <label><input type="radio" name="ty" value="off" ${t==='off'?'checked':''}> Día libre (vacaciones, permiso): no cuenta en el balance</label>
-   <label><input type="radio" name="ty" value="comp" ${t==='comp'?'checked':''}> Libre compensado: descuenta una jornada de tus horas extra</label>
+   <label><input type="radio" name="ty" value="comp" ${t==='comp'?'checked':''}> Libre compensado: descuenta una jornada (${fm(jor())}) del saldo</label>
+   <label><input type="radio" name="ty" value="ch" ${t==='ch'?'checked':''}> Compensa horas: salgo antes usando saldo</label>
+   <select id="ech" class="sel" aria-label="Horas a compensar" onchange="document.querySelector('input[name=ty][value=ch]').checked=true">${optH(+d.ch||120)}</select>
   </div>
   <div class="acts"><button onclick="closeM()">Cancelar</button><button class="p" onclick="saveEdit()">Guardar</button></div>`);
 }
 function saveEdit(){
   const ty=(document.querySelector('input[name=ty]:checked')||{}).value||'';
-  const o={in:$('ei').value||undefined,out:$('eo').value||undefined,off:ty?true:undefined,comp:ty==='comp'?true:undefined};
+  const ch=ty==='ch'?+$('ech').value:0;
+  if(ty==='ch'&&(!ch||ch>jor())){alert('Las horas a compensar tienen que ser más de 0 y no más que tu jornada ('+fm(jor())+').');return}
+  const o={in:$('ei').value||undefined,out:$('eo').value||undefined,off:ty==='off'||ty==='comp'?true:undefined,comp:ty==='comp'?true:undefined,ch:ch||undefined};
   if(!o.off&&o.in&&o.out&&mn(o.out)<=mn(o.in)){alert('La salida tiene que ser después de la entrada.');return}
-  if(!o.in&&!o.out&&!o.off)delete S.days[editKey];else S.days[editKey]=JSON.parse(JSON.stringify(o));
+  if(!o.in&&!o.out&&!o.off&&!o.ch)delete S.days[editKey];else S.days[editKey]=JSON.parse(JSON.stringify(o));
   save();closeM();render();
 }
 // Editar una sola hora (entrada o salida) manteniéndola presionada.
@@ -193,8 +231,39 @@ function saveOne(clear){
   R.addEventListener('pointermove',e=>{if(tm&&(Math.abs(e.clientX-sx)>10||Math.abs(e.clientY-sy)>10))stop()});
   ['pointerup','pointercancel','pointerleave'].forEach(ev=>R.addEventListener(ev,stop));
   R.addEventListener('contextmenu',e=>{if(e.target.closest('.t'))e.preventDefault()});
-  R.addEventListener('click',e=>{if(fired){fired=false;e.preventDefault();return}const r=e.target.closest('.row');if(r)edit(r.dataset.day)});
+  R.addEventListener('click',e=>{if(fired){fired=false;e.preventDefault();return}const r=e.target.closest('.row');if(r&&r.dataset.day)edit(r.dataset.day)});
 })();
+// Compensaciones: días completos u horas tomadas con cargo al saldo.
+function openComp(){
+  const tk=iso(new Date()),ks=Object.keys(S.days).filter(k=>S.days[k].comp||S.days[k].ch).sort().reverse();
+  const tot=previo(new Date(Date.now()+864e5));
+  const li=ks.map(k=>{const d=S.days[k],dt=new Date(k+'T12:00'),x=info(dt),amt=d.comp?jor():(k<=tk&&!x.live&&!x.wait?x.cu:+d.ch);
+    return `<div class="citem"><span>${dt.toLocaleDateString('es',{weekday:'short',day:'numeric',month:'short',year:'numeric'})}<small class="dias">${d.comp?'Día completo':'Horas'} · ${fm(amt)} (${dn(amt)})${k>tk?' · programada':''}</small></span><button class="g" onclick="delComp('${k}')" aria-label="Quitar">Quitar</button></div>`}).join('');
+  openM(`<strong>Compensar con saldo</strong>
+  <p class="mut">Saldo disponible: <b class="${cb(tot.b)}">${fb(tot.b)}</b> (${fd(tot.b)})</p>
+  <label for="cd">Fecha</label><input type="date" id="cd" value="${tk}">
+  <div class="opts">
+   <label><input type="radio" name="ct" value="dia" checked> Día completo (${fm(jor())})</label>
+   <label><input type="radio" name="ct" value="h"> Horas</label>
+   <select id="chh" class="sel" aria-label="Horas a compensar" onchange="document.querySelector('input[name=ct][value=h]').checked=true">${optH(120)}</select>
+  </div>
+  <p class="mut">Si son horas, sal antes y marca tu salida real. Si no la marcas, la app estima tu salida restando esas horas a tu horario normal.</p>
+  <div class="acts"><button onclick="closeM()">Cerrar</button><button class="p" onclick="saveComp()">Registrar</button></div>
+  <div class="clist">${li||'<p class="mut">Aún no registras compensaciones.</p>'}</div>`);
+}
+function saveComp(){
+  const k=$('cd').value,ty=(document.querySelector('input[name=ct]:checked')||{}).value;if(!k)return;
+  if(k<S.start){alert('Esa fecha es anterior al inicio del conteo ('+S.start+').');return}
+  const d=Object.assign({},S.days[k]||{});
+  if(ty==='dia'){d.off=true;d.comp=true;delete d.ch}
+  else{const ch=+$('chh').value;if(!ch||ch>jor()){alert('Las horas a compensar tienen que ser más de 0 y no más que tu jornada ('+fm(jor())+').');return}d.ch=ch;delete d.off;delete d.comp}
+  S.days[k]=d;save();render();openComp();toast(ty==='dia'?'Día compensado registrado':'Compensación de '+fm(d.ch)+' registrada');
+}
+function delComp(k){
+  const d=Object.assign({},S.days[k]||{});delete d.off;delete d.comp;delete d.ch;
+  Object.keys(d).forEach(x=>d[x]===undefined&&delete d[x]);
+  if(Object.keys(d).length)S.days[k]=d;else delete S.days[k];save();render();openComp();
+}
 function openCfg(){
   openM(`<strong>Horario normal</strong><p class="mut">Se usa cuando no marcas entrada o salida. Los días hábiles sin marcar desde la fecha de inicio cuentan con este horario.</p>
   <label for="ci">Entrada</label><input type="time" id="ci" value="${S.cfg.in}">
@@ -204,10 +273,10 @@ function openCfg(){
 }
 function saveCfg(){S.cfg={in:$('ci').value||'08:00',out:$('co').value||'16:00'};S.start=$('cs').value||S.start;S.startFixed=true;save();closeM();render()}
 async function copiar(){
-  const y=view.getFullYear(),m0=view.getMonth(),last=new Date(y,m0+1,0).getDate();let acc=0,ab=0,t='fecha,entrada,salida,horas,balance\n';
+  const y=view.getFullYear(),m0=view.getMonth(),last=new Date(y,m0+1,0).getDate();const pv=previo(new Date(y,m0,1,12));let acc=0,ab=0,t='fecha,entrada,salida,horas,balance\n';
   for(let day=1;day<=last;day++){const d=new Date(y,m0,day),x=info(d);if(x.future)break;acc+=x.m;if(!x.live&&!x.wait)ab+=x.bal||0;if(x.rest||x.wait)continue;if(x.fer){t+=iso(d)+',feriado,,,\n';continue}
-    t+=`${iso(d)},${x.off?(x.comp?'libre compensado':'libre'):x.i},${x.off?'':x.live?'en curso':x.o},${x.off?'':fm(x.m)},${x.live?'':fb(x.bal)}\n`}
-  t+=`Total,,,${fm(acc)},${fb(ab)}`;
+    t+=`${iso(d)},${x.off?(x.comp?'libre compensado':'libre'):x.i+(x.ch?' (compensa '+fm(x.ch)+')':'')},${x.off?'':x.live?'en curso':x.o},${x.off?'':fm(x.m)},${x.live?'':fb(x.bal)}\n`}
+  t+=`Total mes,,,${fm(acc)},${fb(ab)}\nSaldo meses anteriores,,,${fm(pv.m)},${fb(pv.b)}\nAcumulado,,,${fm(pv.m+acc)},${fb(pv.b+ab)}`;
   try{await navigator.clipboard.writeText(t);$('cp').textContent='Copiado'}catch(e){$('cp').textContent='No se pudo copiar'}
   setTimeout(()=>$('cp').textContent='Copiar resumen del mes',2000);
 }

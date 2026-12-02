@@ -1,7 +1,7 @@
 // Service worker de "Mis horas".
 // Cambia VERSION cada vez que subas cambios al index.html o a los íconos,
 // así el teléfono descarga la versión nueva.
-const VERSION = 'v3';
+const VERSION = 'v5';
 const CACHE = 'mis-horas-' + VERSION;
 const ARCHIVOS = [
   './',
