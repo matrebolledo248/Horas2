@@ -2,6 +2,16 @@
 <html lang="es"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Mis horas</title>
+<meta name="description" content="Registro simple de horas trabajadas.">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#e8590c" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#12161a" media="(prefers-color-scheme: dark)">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Mis horas">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <style>
 :root{--bg:#f1f3f2;--card:#fff;--tx:#15201c;--mut:#667570;--acc:#e8590c;--acct:#fff;--line:#dde3e0;--est:#a0540f;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#12161a;--card:#1b2127;--tx:#eef2f0;--mut:#93a09b;--acc:#ff8a4c;--acct:#1a0c02;--line:#2b343b;--est:#e8a24a;color-scheme:dark}}
@@ -25,7 +35,6 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-of
 .tile{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px}
 .tile b{display:block;font-size:18px}
 .nav{display:flex;justify-content:space-between;align-items:center;margin:16px 0 6px}
-.nav strong{text-transform:capitalize}
 .head,.row{display:grid;grid-template-columns:62px 1fr 64px 72px;gap:6px;align-items:center;padding:10px 4px;border-bottom:1px solid var(--line)}
 .head{color:var(--mut);font-size:12px;padding-top:0}
 .row{font-size:15px}.row .h{text-align:right;font-weight:600}.row .a{text-align:right;color:var(--mut)}
@@ -40,6 +49,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-of
 .sheet input[type=time],.sheet input[type=date]{width:100%;font:inherit;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--tx)}
 .chk{display:flex!important;gap:8px;align-items:center;color:var(--tx)!important;font-size:16px!important}
 .acts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px}
+.foot{display:flex;gap:8px;flex-wrap:wrap;margin-top:4px}
 </style></head><body>
 <div class="wrap">
  <div class="top"><h1>Mis horas</h1><button class="g" onclick="openCfg()">Horario normal</button></div>
@@ -49,8 +59,9 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-of
  <div class="head"><span>Día</span><span>Entrada – salida</span><span>Horas</span><span>Acumulado</span></div>
  <div id="rows"></div>
  <p class="mut" id="nota">Las horas en cursiva naranja son estimadas con tu horario normal. Toca un día para corregirlo.</p>
- <button class="g" onclick="copiar()" id="cp">Copiar resumen del mes</button>
+ <div class="foot"><button class="g" onclick="copiar()" id="cp">Copiar resumen del mes</button><button class="g" onclick="openBk()">Respaldo</button></div>
 </div>
+<input type="file" id="fi" accept="application/json,.json" hidden onchange="importar(this)">
 <div class="modal" id="m" hidden onclick="if(event.target===this)closeM()"><div class="sheet" id="sheet"></div></div>
 <script>
 const K='horas_v1',$=id=>document.getElementById(id);
@@ -98,7 +109,7 @@ function render(){
     rows+=`<div class="row" onclick="edit('${iso(d)}')"><div class="d">${d.toLocaleDateString('es',{weekday:'short',day:'numeric'})}</div><div>${mid}</div><div class="h">${x.off||x.wait||x.fer?'':fm(x.m)}</div><div class="a">${fm(acc)}</div></div>`;
   }
   $('rows').innerHTML=rows||'<div class="empty mut">Sin días registrados este mes.</div>';
-  $('mes').textContent=view.toLocaleDateString('es',{month:'long',year:'numeric'});
+  const ml=view.toLocaleDateString('es',{month:'long',year:'numeric'});$('mes').textContent=ml.charAt(0).toUpperCase()+ml.slice(1);
   $('tiles').innerHTML=`<div class="tile"><span class="mut">Hoy</span><b>${fm(ti.m)}</b></div><div class="tile"><span class="mut">Semana</span><b>${fm(w)}</b></div><div class="tile"><span class="mut">Mes</span><b>${fm(acc)}</b></div>`;
 }
 function shift(s){view.setMonth(view.getMonth()+s);render()}
@@ -133,5 +144,31 @@ async function copiar(){
   try{await navigator.clipboard.writeText(t);$('cp').textContent='Copiado'}catch(e){$('cp').textContent='No se pudo copiar'}
   setTimeout(()=>$('cp').textContent='Copiar resumen del mes',2000);
 }
+function openBk(){
+  const n=Object.keys(S.days).length;
+  openM(`<strong>Respaldo</strong><p class="mut">Tus horas se guardan solo en este teléfono. Si desinstalas la app o borras los datos del navegador, se pierden. Exporta un respaldo de vez en cuando y guárdalo en Drive, correo o WhatsApp.</p>
+  <p class="mut">Días con registros: ${n}${S.lastBk?' · Último respaldo: '+S.lastBk:' · Nunca respaldado'}</p>
+  <div class="acts"><button onclick="exportar()">Exportar</button><button onclick="$('fi').click()">Importar</button></div>
+  <div class="acts" style="grid-template-columns:1fr"><button onclick="closeM()">Cerrar</button></div>`);
+}
+async function exportar(){
+  S.lastBk=iso(new Date());save();
+  const name='mis-horas-'+S.lastBk+'.json',blob=new Blob([JSON.stringify(S,null,1)],{type:'application/json'});
+  try{const f=new File([blob],name,{type:'application/json'});if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:'Respaldo Mis horas'});closeM();return}}catch(e){if(e&&e.name==='AbortError')return}
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000);closeM();
+}
+function importar(inp){
+  const f=inp.files&&inp.files[0];inp.value='';if(!f)return;
+  const r=new FileReader();r.onload=()=>{try{
+    const d=JSON.parse(r.result);if(!d||!d.cfg||typeof d.days!=='object')throw 0;
+    const n=Object.keys(d.days).length;
+    if(!confirm('Esto reemplaza los datos actuales por el respaldo ('+n+' días con registros). ¿Continuar?'))return;
+    S=d;save();closeM();render();
+  }catch(e){alert('El archivo no es un respaldo válido de Mis horas.')}};r.readAsText(f);
+}
 render();setInterval(render,60000);
+if(new URLSearchParams(location.search).has('respaldo'))openBk();
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)render()});
+if('storage' in navigator&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
+if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 </script></body></html>
