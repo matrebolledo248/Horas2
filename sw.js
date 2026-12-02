@@ -1,7 +1,7 @@
 // Service worker de "Mis horas".
 // Cambia VERSION cada vez que subas cambios al index.html o a los íconos,
 // así el teléfono descarga la versión nueva.
-const VERSION = 'v1';
+const VERSION = 'v3';
 const CACHE = 'mis-horas-' + VERSION;
 const ARCHIVOS = [
   './',
@@ -12,7 +12,10 @@ const ARCHIVOS = [
   './icons/maskable-192.png',
   './icons/maskable-512.png',
   './icons/apple-touch-icon.png',
-  './icons/favicon-32.png'
+  './icons/favicon-32.png',
+  './icons/sc-in-96.png',
+  './icons/sc-out-96.png',
+  './icons/sc-bk-96.png'
 ];
 
 self.addEventListener('install', e => {

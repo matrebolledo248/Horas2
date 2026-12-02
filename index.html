@@ -13,9 +13,9 @@
 <meta name="apple-mobile-web-app-title" content="Mis horas">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <style>
-:root{--bg:#f1f3f2;--card:#fff;--tx:#15201c;--mut:#667570;--acc:#e8590c;--acct:#fff;--line:#dde3e0;--est:#a0540f;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#12161a;--card:#1b2127;--tx:#eef2f0;--mut:#93a09b;--acc:#ff8a4c;--acct:#1a0c02;--line:#2b343b;--est:#e8a24a;color-scheme:dark}}
-:root[data-theme="dark"]{--bg:#12161a;--card:#1b2127;--tx:#eef2f0;--mut:#93a09b;--acc:#ff8a4c;--acct:#1a0c02;--line:#2b343b;--est:#e8a24a;color-scheme:dark}
+:root{--bg:#f1f3f2;--card:#fff;--tx:#15201c;--mut:#667570;--acc:#e8590c;--acct:#fff;--line:#dde3e0;--est:#a0540f;--pos:#1f7a3d;--neg:#c0322b;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#12161a;--card:#1b2127;--tx:#eef2f0;--mut:#93a09b;--acc:#ff8a4c;--acct:#1a0c02;--line:#2b343b;--est:#e8a24a;--pos:#5fd08a;--neg:#ff7b72;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#12161a;--card:#1b2127;--tx:#eef2f0;--mut:#93a09b;--acc:#ff8a4c;--acct:#1a0c02;--line:#2b343b;--est:#e8a24a;--pos:#5fd08a;--neg:#ff7b72;color-scheme:dark}
 html{scroll-padding-top:env(safe-area-inset-top,0px)}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-variant-numeric:tabular-nums}
@@ -50,19 +50,27 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-of
 .chk{display:flex!important;gap:8px;align-items:center;color:var(--tx)!important;font-size:16px!important}
 .acts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px}
 .foot{display:flex;gap:8px;flex-wrap:wrap;margin-top:4px}
+.row .h small,.row .a small,.tile small{display:block;font-size:12px;font-weight:500;line-height:1.2}
+.pos{color:var(--pos)}.neg{color:var(--neg)}.zer{color:var(--mut)}
+.bal{margin-top:2px;font-size:15px;font-weight:600}
+.t{padding:4px 2px;margin:-4px -2px;border-radius:6px;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:manipulation}
+.t.lp{background:var(--line)}
+.rows,.row{-webkit-user-select:none;user-select:none}
+.toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--tx);color:var(--bg);padding:12px 18px;border-radius:12px;font-weight:600;z-index:9;box-shadow:0 6px 20px rgba(0,0,0,.25);max-width:90vw;text-align:center}
+.opts label{display:flex;gap:8px;align-items:center;color:var(--tx);font-size:16px;margin:8px 0}
 </style></head><body>
 <div class="wrap">
  <div class="top"><h1>Mis horas</h1><button class="g" onclick="openCfg()">Horario normal</button></div>
  <div class="card" id="hoy"></div>
  <div class="tiles" id="tiles"></div>
  <div class="nav"><button class="g" onclick="shift(-1)" aria-label="Mes anterior">‹</button><strong id="mes"></strong><button class="g" onclick="shift(1)" aria-label="Mes siguiente">›</button></div>
- <div class="head"><span>Día</span><span>Entrada – salida</span><span>Horas</span><span>Acumulado</span></div>
+ <div class="head"><span>Día</span><span>Entrada – salida</span><span>Horas<br>balance</span><span>Acumulado</span></div>
  <div id="rows"></div>
- <p class="mut" id="nota">Las horas en cursiva naranja son estimadas con tu horario normal. Toca un día para corregirlo.</p>
+ <p class="mut" id="nota">Las horas en cursiva naranja son estimadas con tu horario normal. Mantén presionada una hora para cambiarla, o toca el día para editarlo completo. El balance compara cada día con tu jornada normal.</p>
  <div class="foot"><button class="g" onclick="copiar()" id="cp">Copiar resumen del mes</button><button class="g" onclick="openBk()">Respaldo</button></div>
 </div>
 <input type="file" id="fi" accept="application/json,.json" hidden onchange="importar(this)">
-<div class="modal" id="m" hidden onclick="if(event.target===this)closeM()"><div class="sheet" id="sheet"></div></div>
+<div class="modal" id="m" hidden onclick="if(event.target===this&&Date.now()-(+this.dataset.t||0)>600)closeM()"><div class="sheet" id="sheet"></div></div>
 <script>
 const K='horas_v1',$=id=>document.getElementById(id);
 let S={cfg:{in:'08:00',out:'16:00'},days:{}};
@@ -73,7 +81,17 @@ const iso=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
 const hm=d=>pad(d.getHours())+':'+pad(d.getMinutes());
 const mn=t=>{const p=t.split(':');return +p[0]*60+ +p[1]};
 const fm=m=>Math.floor(m/60)+':'+pad(m%60)+' h';
-if(!S.start){S.start=iso(new Date());save()}
+const fb=m=>(m>0?'+':m<0?'−':'')+fm(Math.abs(m));
+const cb=m=>m>0?'pos':m<0?'neg':'zer';
+const jor=()=>Math.max(0,mn(S.cfg.out)-mn(S.cfg.in));
+// Inicio del conteo: el más temprano entre el lunes de la semana y el día 1 del mes en que se empezó a usar.
+// Se ajusta una sola vez (startFixed); después solo cambia si lo editas en "Horario normal".
+if(!S.startFixed){
+  const b=S.start?new Date(S.start+'T12:00'):new Date();
+  const lun=new Date(b);lun.setDate(b.getDate()-((b.getDay()+6)%7));
+  const ini=new Date(b.getFullYear(),b.getMonth(),1,12);
+  S.start=iso(lun<ini?lun:ini);S.startFixed=true;save();
+}
 const FER={'2026-01-01':'Año Nuevo','2026-04-03':'Viernes Santo','2026-04-04':'Sábado Santo','2026-05-01':'Día del Trabajo','2026-05-21':'Glorias Navales','2026-06-21':'Pueblos Indígenas','2026-06-29':'San Pedro y San Pablo','2026-07-16':'Virgen del Carmen','2026-08-15':'Asunción de la Virgen','2026-09-18':'Fiestas Patrias','2026-09-19':'Glorias del Ejército','2026-10-12':'Encuentro de Dos Mundos','2026-10-31':'Iglesias Evangélicas','2026-11-01':'Todos los Santos','2026-12-08':'Inmaculada Concepción','2026-12-25':'Navidad','2027-01-01':'Año Nuevo','2027-03-26':'Viernes Santo','2027-03-27':'Sábado Santo','2027-05-01':'Día del Trabajo','2027-05-21':'Glorias Navales','2027-06-21':'Pueblos Indígenas','2027-06-28':'San Pedro y San Pablo','2027-07-16':'Virgen del Carmen','2027-08-15':'Asunción de la Virgen','2027-09-17':'Feriado adicional Fiestas Patrias','2027-09-18':'Fiestas Patrias','2027-09-19':'Glorias del Ejército','2027-10-11':'Encuentro de Dos Mundos','2027-10-31':'Iglesias Evangélicas','2027-11-01':'Todos los Santos','2027-12-08':'Inmaculada Concepción','2027-12-25':'Navidad'};
 let view=new Date();view.setDate(1);let editKey=null;
 
@@ -81,66 +99,115 @@ function info(date){
   const k=iso(date),n=new Date(),tk=iso(n),d=S.days[k]||{};
   if(k>tk)return{future:true,m:0};
   if(k<S.start)return{rest:true,m:0};
-  if(d.off)return{off:true,m:0};
+  if(d.off)return{off:true,comp:!!d.comp,m:0,exp:d.comp?jor():0,bal:d.comp?-jor():0};
   const wd=date.getDay(),lab=wd>0&&wd<6;
-  if(FER[k]&&lab&&!d.in&&!d.out)return{fer:FER[k],m:0};
+  if(FER[k]&&lab&&!d.in&&!d.out)return{fer:FER[k],m:0,exp:0,bal:0};
   if(!lab&&!d.in&&!d.out)return{rest:true,m:0};
   const nowM=n.getHours()*60+n.getMinutes(),closed=k<tk||nowM>=mn(S.cfg.out);
   let i=d.in,o=d.out,ei=0,eo=0,live=0;
   if(!i){if(closed){i=S.cfg.in;ei=1}else return{wait:1,m:0}}
   if(!o){if(closed){o=S.cfg.out;eo=1}else{o=hm(n);live=1}}
-  return{i,o,ei,eo,live,m:Math.max(0,mn(o)-mn(i))};
+  const m=Math.max(0,mn(o)-mn(i)),exp=lab&&!FER[k]?jor():0;
+  return{i,o,ei,eo,live,m,exp,bal:m-exp,extra:!exp};
 }
 function mark(t){const k=iso(new Date());S.days[k]=S.days[k]||{};S.days[k][t]=hm(new Date());save();render()}
 function render(){
   const n=new Date(),tk=iso(n),td=S.days[tk]||{},ti=info(n);
+  let msg='';
+  if(ti.live&&ti.exp){const f=ti.exp-ti.m,sal=mn(ti.i)+ti.exp;msg=f>0?`<div class="bal zer">Te faltan ${fm(f)} · completas a las ${pad(Math.floor(sal/60)%24)}:${pad(sal%60)}</div>`:`<div class="bal pos">Llevas ${fb(-f)} extra</div>`}
+  else if(ti.live)msg=`<div class="bal pos">Día no hábil: todo cuenta como extra</div>`;
+  else if(ti.bal!=null&&!ti.wait&&(ti.m||ti.exp))msg=`<div class="bal ${cb(ti.bal)}">Balance de hoy: ${fb(ti.bal)}</div>`;
   $('hoy').innerHTML=`<div class="mut">${n.toLocaleDateString('es',{weekday:'long',day:'numeric',month:'long'})}</div>
-  <div class="big">${ti.wait||ti.rest||ti.off||ti.fer?'0:00 h':fm(ti.m)}</div>${ti.fer?'<div class="mut">Hoy es feriado: '+ti.fer+'. Marca entrada si trabajas.</div>':''}
+  <div class="big">${ti.wait||ti.rest||ti.off||ti.fer?'0:00 h':fm(ti.m)}</div>${msg}${ti.fer?'<div class="mut">Hoy es feriado: '+ti.fer+'. Marca entrada si trabajas.</div>':''}
   <div class="mut">${td.in?'Entrada '+td.in:'Sin entrada marcada'} · ${td.out?'Salida '+td.out:'Sin salida marcada'}</div>
   <div class="btns"><button class="p" ${td.in?'disabled':''} onclick="mark('in')">Marcar entrada</button><button class="p" ${td.out?'disabled':''} onclick="mark('out')">Marcar salida</button></div>`;
-  let w=0;const mo=new Date(n);mo.setDate(n.getDate()-((n.getDay()+6)%7));
-  for(let d=new Date(mo);iso(d)<=tk;d.setDate(d.getDate()+1))w+=info(d).m;
+  // Semana: lunes a hoy. El balance solo suma días cerrados (no el día en curso).
+  let w=0,wb=0;const mo=new Date(n);mo.setDate(n.getDate()-((n.getDay()+6)%7));
+  for(let d=new Date(mo);iso(d)<=tk;d.setDate(d.getDate()+1)){const x=info(d);w+=x.m;if(!x.live&&!x.wait)wb+=x.bal||0}
   const y=view.getFullYear(),m0=view.getMonth(),last=new Date(y,m0+1,0).getDate();
-  let acc=0,rows='';
+  let acc=0,ab=0,rows='';
   for(let day=1;day<=last;day++){
-    const d=new Date(y,m0,day),x=info(d);if(x.future)break;
-    acc+=x.m;if(x.rest)continue;
-    const mid=x.off?'Día libre':x.fer?'Feriado: '+x.fer:x.wait?'Pendiente':`<span class="${x.ei?'e':''}">${x.i}</span> – <span class="${x.eo?'e':''}">${x.live?'ahora':x.o}</span>`;
-    rows+=`<div class="row" onclick="edit('${iso(d)}')"><div class="d">${d.toLocaleDateString('es',{weekday:'short',day:'numeric'})}</div><div>${mid}</div><div class="h">${x.off||x.wait||x.fer?'':fm(x.m)}</div><div class="a">${fm(acc)}</div></div>`;
+    const d=new Date(y,m0,day),x=info(d),k=iso(d);if(x.future)break;
+    acc+=x.m;if(!x.live&&!x.wait)ab+=x.bal||0;if(x.rest)continue;
+    const mid=x.off?(x.comp?'Libre compensado':'Día libre'):x.fer?'Feriado: '+x.fer:x.wait?'Pendiente':
+      `<span class="t ${x.ei?'e':''}" data-k="${k}" data-f="in" data-v="${x.i}">${x.i}</span> – <span class="t ${x.eo?'e':''}" data-k="${k}" data-f="out" data-v="${x.live?hm(n):x.o}">${x.live?'ahora':x.o}</span>`;
+    const hb=x.wait||x.fer?'':x.live?`<small class="zer">en curso</small>`:`<small class="${cb(x.bal)}">${x.extra&&x.m?'extra ':''}${fb(x.bal)}</small>`;
+    rows+=`<div class="row" data-day="${k}"><div class="d">${d.toLocaleDateString('es',{weekday:'short',day:'numeric'})}</div><div>${mid}</div><div class="h">${x.off&&!x.comp||x.wait||x.fer?'':x.off?'':fm(x.m)}${hb}</div><div class="a">${fm(acc)}<small class="${cb(ab)}">${fb(ab)}</small></div></div>`;
   }
   $('rows').innerHTML=rows||'<div class="empty mut">Sin días registrados este mes.</div>';
   const ml=view.toLocaleDateString('es',{month:'long',year:'numeric'});$('mes').textContent=ml.charAt(0).toUpperCase()+ml.slice(1);
-  $('tiles').innerHTML=`<div class="tile"><span class="mut">Hoy</span><b>${fm(ti.m)}</b></div><div class="tile"><span class="mut">Semana</span><b>${fm(w)}</b></div><div class="tile"><span class="mut">Mes</span><b>${fm(acc)}</b></div>`;
+  const tb=ti.live||ti.wait||ti.bal==null?'':`<small class="${cb(ti.bal)}">${fb(ti.bal)}</small>`;
+  $('tiles').innerHTML=`<div class="tile"><span class="mut">Hoy</span><b>${fm(ti.m)}</b>${tb}</div><div class="tile"><span class="mut">Semana</span><b>${fm(w)}</b><small class="${cb(wb)}">${fb(wb)}</small></div><div class="tile"><span class="mut">Mes</span><b>${fm(acc)}</b><small class="${cb(ab)}">${fb(ab)}</small></div>`;
 }
 function shift(s){view.setMonth(view.getMonth()+s);render()}
-function openM(h){$('sheet').innerHTML=h;$('m').hidden=false}
+function openM(h){$('sheet').innerHTML=h;$('m').dataset.t=Date.now();$('m').hidden=false}
 function closeM(){$('m').hidden=true}
 function edit(k){
-  editKey=k;const d=S.days[k]||{},dt=new Date(k+'T12:00');
+  editKey=k;const d=S.days[k]||{},dt=new Date(k+'T12:00'),t=d.off?(d.comp?'comp':'off'):'';
   openM(`<strong>${dt.toLocaleDateString('es',{weekday:'long',day:'numeric',month:'long'})}</strong>
   <label for="ei">Entrada</label><input type="time" id="ei" value="${d.in||''}">
   <label for="eo">Salida</label><input type="time" id="eo" value="${d.out||''}">
   <p class="mut">Si dejas un campo vacío se usa tu horario normal (${S.cfg.in} a ${S.cfg.out}).</p>
-  <label class="chk"><input type="checkbox" id="ef" ${d.off?'checked':''}> Día libre (no cuenta horas)</label>
+  <div class="opts">
+   <label><input type="radio" name="ty" value="" ${t===''?'checked':''}> Día trabajado</label>
+   <label><input type="radio" name="ty" value="off" ${t==='off'?'checked':''}> Día libre (vacaciones, permiso): no cuenta en el balance</label>
+   <label><input type="radio" name="ty" value="comp" ${t==='comp'?'checked':''}> Libre compensado: descuenta una jornada de tus horas extra</label>
+  </div>
   <div class="acts"><button onclick="closeM()">Cancelar</button><button class="p" onclick="saveEdit()">Guardar</button></div>`);
 }
 function saveEdit(){
-  const o={in:$('ei').value||undefined,out:$('eo').value||undefined,off:$('ef').checked||undefined};
-  if(!o.in&&!o.out&&!o.off)delete S.days[editKey];else S.days[editKey]=o;
+  const ty=(document.querySelector('input[name=ty]:checked')||{}).value||'';
+  const o={in:$('ei').value||undefined,out:$('eo').value||undefined,off:ty?true:undefined,comp:ty==='comp'?true:undefined};
+  if(!o.off&&o.in&&o.out&&mn(o.out)<=mn(o.in)){alert('La salida tiene que ser después de la entrada.');return}
+  if(!o.in&&!o.out&&!o.off)delete S.days[editKey];else S.days[editKey]=JSON.parse(JSON.stringify(o));
   save();closeM();render();
 }
+// Editar una sola hora (entrada o salida) manteniéndola presionada.
+let eoK=null,eoF=null;
+function editOne(k,f,v){
+  eoK=k;eoF=f;const d=S.days[k]||{},dt=new Date(k+'T12:00');
+  openM(`<strong>${f==='in'?'Entrada':'Salida'} · ${dt.toLocaleDateString('es',{weekday:'long',day:'numeric',month:'long'})}</strong>
+  <label for="e1">Hora</label><input type="time" id="e1" value="${d[f]||v||''}">
+  ${d[f]?'':'<p class="mut">Ahora es una hora estimada. Al guardar queda como marcada.</p>'}
+  <div class="acts"><button onclick="closeM()">Cancelar</button><button class="p" onclick="saveOne()">Guardar</button></div>
+  ${d[f]?'<div class="acts" style="grid-template-columns:1fr"><button onclick="saveOne(1)">Quitar marca (usar horario normal)</button></div>':''}`);
+  setTimeout(()=>{try{$('e1').focus()}catch(e){}},50);
+}
+function saveOne(clear){
+  const d=Object.assign({},S.days[eoK]||{}),v=clear?undefined:$('e1').value||undefined;
+  d[eoF]=v;
+  const oi=d.in||S.cfg.in,oo=d.out||S.cfg.out;
+  if(v&&(d.in||eoF==='in')&&(d.out||eoF==='out')&&d.in&&d.out&&mn(oo)<=mn(oi)){alert('La salida tiene que ser después de la entrada.');return}
+  Object.keys(d).forEach(x=>d[x]===undefined&&delete d[x]);
+  if(!Object.keys(d).length)delete S.days[eoK];else S.days[eoK]=d;
+  save();closeM();render();
+}
+(function(){
+  const R=$('rows');let tm=null,el=null,sx=0,sy=0,fired=false;
+  const stop=()=>{clearTimeout(tm);tm=null;if(el)el.classList.remove('lp');el=null};
+  R.addEventListener('pointerdown',e=>{
+    const t=e.target.closest('.t');fired=false;if(!t)return;
+    el=t;sx=e.clientX;sy=e.clientY;t.classList.add('lp');
+    tm=setTimeout(()=>{fired=true;const k=t.dataset.k,f=t.dataset.f,v=t.dataset.v;stop();try{navigator.vibrate&&navigator.vibrate(15)}catch(e){}editOne(k,f,v)},450);
+  });
+  R.addEventListener('pointermove',e=>{if(tm&&(Math.abs(e.clientX-sx)>10||Math.abs(e.clientY-sy)>10))stop()});
+  ['pointerup','pointercancel','pointerleave'].forEach(ev=>R.addEventListener(ev,stop));
+  R.addEventListener('contextmenu',e=>{if(e.target.closest('.t'))e.preventDefault()});
+  R.addEventListener('click',e=>{if(fired){fired=false;e.preventDefault();return}const r=e.target.closest('.row');if(r)edit(r.dataset.day)});
+})();
 function openCfg(){
-  openM(`<strong>Horario normal</strong><p class="mut">Se usa cuando no marcas entrada o salida.</p>
+  openM(`<strong>Horario normal</strong><p class="mut">Se usa cuando no marcas entrada o salida. Los días hábiles sin marcar desde la fecha de inicio cuentan con este horario.</p>
   <label for="ci">Entrada</label><input type="time" id="ci" value="${S.cfg.in}">
   <label for="co">Salida</label><input type="time" id="co" value="${S.cfg.out}">
   <label for="cs">Contar horas desde</label><input type="date" id="cs" value="${S.start}">
   <div class="acts"><button onclick="closeM()">Cancelar</button><button class="p" onclick="saveCfg()">Guardar</button></div>`);
 }
-function saveCfg(){S.cfg={in:$('ci').value||'08:00',out:$('co').value||'16:00'};S.start=$('cs').value||S.start;save();closeM();render()}
+function saveCfg(){S.cfg={in:$('ci').value||'08:00',out:$('co').value||'16:00'};S.start=$('cs').value||S.start;S.startFixed=true;save();closeM();render()}
 async function copiar(){
-  const y=view.getFullYear(),m0=view.getMonth(),last=new Date(y,m0+1,0).getDate();let acc=0,t='fecha,entrada,salida,horas\n';
-  for(let day=1;day<=last;day++){const d=new Date(y,m0,day),x=info(d);if(x.future)break;acc+=x.m;if(x.rest||x.wait)continue;if(x.fer){t+=iso(d)+',feriado,,\n';continue}t+=`${iso(d)},${x.off?'libre':x.i},${x.off?'':x.o},${fm(x.m)}\n`}
-  t+=`Total,,,${fm(acc)}`;
+  const y=view.getFullYear(),m0=view.getMonth(),last=new Date(y,m0+1,0).getDate();let acc=0,ab=0,t='fecha,entrada,salida,horas,balance\n';
+  for(let day=1;day<=last;day++){const d=new Date(y,m0,day),x=info(d);if(x.future)break;acc+=x.m;if(!x.live&&!x.wait)ab+=x.bal||0;if(x.rest||x.wait)continue;if(x.fer){t+=iso(d)+',feriado,,,\n';continue}
+    t+=`${iso(d)},${x.off?(x.comp?'libre compensado':'libre'):x.i},${x.off?'':x.live?'en curso':x.o},${x.off?'':fm(x.m)},${x.live?'':fb(x.bal)}\n`}
+  t+=`Total,,,${fm(acc)},${fb(ab)}`;
   try{await navigator.clipboard.writeText(t);$('cp').textContent='Copiado'}catch(e){$('cp').textContent='No se pudo copiar'}
   setTimeout(()=>$('cp').textContent='Copiar resumen del mes',2000);
 }
@@ -166,8 +233,18 @@ function importar(inp){
     S=d;save();closeM();render();
   }catch(e){alert('El archivo no es un respaldo válido de Mis horas.')}};r.readAsText(f);
 }
+function toast(t){const e=document.createElement('div');e.className='toast';e.textContent=t;document.body.appendChild(e);setTimeout(()=>e.remove(),3500)}
 render();setInterval(render,60000);
-if(new URLSearchParams(location.search).has('respaldo'))openBk();
+// Accesos directos del ícono / escritorio: ?marcar=in | ?marcar=out | ?respaldo=1
+(function(){
+  const q=new URLSearchParams(location.search),f=q.get('marcar');
+  if(q.has('respaldo'))openBk();
+  if(f==='in'||f==='out'){
+    const k=iso(new Date()),d=S.days[k]||{},nom=f==='in'?'Entrada':'Salida';
+    if(d[f])toast(`${nom} ya estaba marcada a las ${d[f]}`);else{mark(f);toast(`${nom} marcada a las ${S.days[k][f]}`)}
+  }
+  if(f||q.has('respaldo'))history.replaceState(null,'',location.pathname);
+})();
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)render()});
 if('storage' in navigator&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
 if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));

@@ -60,13 +60,41 @@
   ],
   "shortcuts": [
     {
+      "name": "Marcar entrada",
+      "short_name": "Entrada",
+      "description": "Marca la hora de entrada de hoy",
+      "url": "./?marcar=in",
+      "icons": [
+        {
+          "src": "icons/sc-in-96.png",
+          "sizes": "96x96",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Marcar salida",
+      "short_name": "Salida",
+      "description": "Marca la hora de salida de hoy",
+      "url": "./?marcar=out",
+      "icons": [
+        {
+          "src": "icons/sc-out-96.png",
+          "sizes": "96x96",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
       "name": "Respaldo",
       "short_name": "Respaldo",
+      "description": "Exportar o importar tus horas",
       "url": "./?respaldo=1",
       "icons": [
         {
-          "src": "icons/icon-192.png",
-          "sizes": "192x192"
+          "src": "icons/sc-bk-96.png",
+          "sizes": "96x96",
+          "type": "image/png"
         }
       ]
     }
